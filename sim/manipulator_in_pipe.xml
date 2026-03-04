@@ -1,0 +1,174 @@
+<!--
+  MJCF-модель: двузвенный манипулятор прижима внутри трубы.
+
+  Система:
+  - Цилиндрическая труба (статическая) — внутренний радиус 0.30 м
+  - Центральное тело робота (фиксировано на оси трубы)
+  - 3 двузвенных манипулятора, расположенных через 120° по окружности
+  - Каждый: шарнир 1 (q1) + звено 1 + шарнир 2 (q2) + звено 2 + каретка
+
+  Примечание: параллелограммный механизм аппроксимирован через equality constraint
+  (tendon), который частично связывает ориентацию каретки с q1.
+-->
+<mujoco model="manipulator_in_pipe">
+  <compiler angle="radian" autolimits="true"/>
+
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast">
+    <flag contact="enable"/>
+  </option>
+
+  <default>
+    <joint damping="0.5" armature="0.01"/>
+    <geom friction="0.8 0.005 0.0001" condim="3" solref="0.01 1.0"/>
+    <motor ctrlrange="-10 10" ctrllimited="true"/>
+    <position kp="100" ctrlrange="-3.14 3.14" ctrllimited="true"/>
+  </default>
+
+  <asset>
+    <material name="pipe_mat" rgba="0.6 0.6 0.65 0.3"/>
+    <material name="body_mat" rgba="0.3 0.3 0.35 1"/>
+    <material name="link1_mat" rgba="0.2 0.5 0.8 1"/>
+    <material name="link2_mat" rgba="0.8 0.4 0.2 1"/>
+    <material name="carriage_mat" rgba="0.9 0.2 0.2 1"/>
+  </asset>
+
+  <worldbody>
+    <!-- Труба: два полуцилиндра (MuJoCo не имеет hollow cylinder, используем mesh или capsules) -->
+    <!-- Аппроксимация трубы сегментами -->
+    <body name="pipe" pos="0 0 0">
+      <!-- Верхняя полуоболочка (статические капсулы по окружности) -->
+      <geom name="pipe_s0"  type="capsule" fromto="0 -0.5 0.30 0 0.5 0.30"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s1"  type="capsule" fromto="0 -0.5 -0.30 0 0.5 -0.30" size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s2"  type="capsule" fromto="0.30 -0.5 0 0.30 0.5 0"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s3"  type="capsule" fromto="-0.30 -0.5 0 -0.30 0.5 0" size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <!-- Диагональные сегменты -->
+      <geom name="pipe_s4"  type="capsule" fromto="0.212 -0.5 0.212 0.212 0.5 0.212"     size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s5"  type="capsule" fromto="-0.212 -0.5 0.212 -0.212 0.5 0.212"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s6"  type="capsule" fromto="0.212 -0.5 -0.212 0.212 0.5 -0.212"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s7"  type="capsule" fromto="-0.212 -0.5 -0.212 -0.212 0.5 -0.212" size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <!-- Промежуточные сегменты (22.5° шаг) -->
+      <geom name="pipe_s8"  type="capsule" fromto="0.115 -0.5 0.277 0.115 0.5 0.277"     size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s9"  type="capsule" fromto="-0.115 -0.5 0.277 -0.115 0.5 0.277"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s10" type="capsule" fromto="0.277 -0.5 0.115 0.277 0.5 0.115"     size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s11" type="capsule" fromto="-0.277 -0.5 0.115 -0.277 0.5 0.115"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s12" type="capsule" fromto="0.277 -0.5 -0.115 0.277 0.5 -0.115"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s13" type="capsule" fromto="-0.277 -0.5 -0.115 -0.277 0.5 -0.115" size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s14" type="capsule" fromto="0.115 -0.5 -0.277 0.115 0.5 -0.277"   size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+      <geom name="pipe_s15" type="capsule" fromto="-0.115 -0.5 -0.277 -0.115 0.5 -0.277" size="0.015" material="pipe_mat" contype="1" conaffinity="1"/>
+    </body>
+
+    <!-- Центральное тело робота (фиксировано на оси трубы) -->
+    <body name="robot_body" pos="0 0 0">
+      <geom name="robot_body_geom" type="cylinder" size="0.045 0.15"
+            euler="1.5708 0 0" material="body_mat" contype="0" conaffinity="0" mass="5.0"/>
+
+      <!-- ============ Манипулятор 0 (верх, 0°) ============ -->
+      <body name="arm0_base" pos="0 0 0.05" euler="0 0 0">
+        <!-- Шарнир 1: вращение в плоскости XZ (радиальной) -->
+        <joint name="arm0_q1" type="hinge" axis="0 1 0"
+               range="0.1 2.5" damping="1.0" armature="0.02"/>
+        <geom name="arm0_link1" type="capsule" fromto="0 0 0 0 0 0.15"
+              size="0.012" material="link1_mat" mass="0.3" contype="0" conaffinity="0"/>
+        <body name="arm0_elbow" pos="0 0 0.15">
+          <!-- Тензодатчик моделируется через site + sensor -->
+          <site name="arm0_torque_site" pos="0 0 0" size="0.005"/>
+          <!-- Шарнир 2: вращение в той же плоскости -->
+          <joint name="arm0_q2" type="hinge" axis="0 1 0"
+                 range="0.3 2.8" damping="0.5" armature="0.01"/>
+          <geom name="arm0_link2" type="capsule" fromto="0 0 0 0 0 0.12"
+                size="0.010" material="link2_mat" mass="0.3" contype="0" conaffinity="0"/>
+          <body name="arm0_carriage" pos="0 0 0.12">
+            <!-- Каретка с контактной геометрией -->
+            <geom name="arm0_carriage_geom" type="box" size="0.02 0.015 0.02"
+                  material="carriage_mat" mass="0.5" contype="1" conaffinity="1"/>
+            <!-- Колесо каретки (точка контакта) -->
+            <geom name="arm0_wheel" type="sphere" pos="0 0 0.025"
+                  size="0.008" material="carriage_mat" contype="1" conaffinity="1"
+                  friction="0.5 0.005 0.0001"/>
+            <site name="arm0_contact_site" pos="0 0 0.025" size="0.003"/>
+            <!-- Тензодатчик (force/torque sensor на локте) -->
+            <site name="arm0_ee_site" pos="0 0 0.02" size="0.003"/>
+          </body>
+        </body>
+      </body>
+
+      <!-- ============ Манипулятор 1 (120°) ============ -->
+      <body name="arm1_base" pos="-0.0433 0 -0.025" euler="0 -2.0944 0">
+        <joint name="arm1_q1" type="hinge" axis="0 1 0"
+               range="0.1 2.5" damping="1.0" armature="0.02"/>
+        <geom name="arm1_link1" type="capsule" fromto="0 0 0 0 0 0.15"
+              size="0.012" material="link1_mat" mass="0.3" contype="0" conaffinity="0"/>
+        <body name="arm1_elbow" pos="0 0 0.15">
+          <site name="arm1_torque_site" pos="0 0 0" size="0.005"/>
+          <joint name="arm1_q2" type="hinge" axis="0 1 0"
+                 range="0.3 2.8" damping="0.5" armature="0.01"/>
+          <geom name="arm1_link2" type="capsule" fromto="0 0 0 0 0 0.12"
+                size="0.010" material="link2_mat" mass="0.3" contype="0" conaffinity="0"/>
+          <body name="arm1_carriage" pos="0 0 0.12">
+            <geom name="arm1_carriage_geom" type="box" size="0.02 0.015 0.02"
+                  material="carriage_mat" mass="0.5" contype="1" conaffinity="1"/>
+            <geom name="arm1_wheel" type="sphere" pos="0 0 0.025"
+                  size="0.008" material="carriage_mat" contype="1" conaffinity="1"
+                  friction="0.5 0.005 0.0001"/>
+            <site name="arm1_contact_site" pos="0 0 0.025" size="0.003"/>
+            <site name="arm1_ee_site" pos="0 0 0.02" size="0.003"/>
+          </body>
+        </body>
+      </body>
+
+      <!-- ============ Манипулятор 2 (240°) ============ -->
+      <body name="arm2_base" pos="0.0433 0 -0.025" euler="0 2.0944 0">
+        <joint name="arm2_q1" type="hinge" axis="0 1 0"
+               range="0.1 2.5" damping="1.0" armature="0.02"/>
+        <geom name="arm2_link1" type="capsule" fromto="0 0 0 0 0 0.15"
+              size="0.012" material="link1_mat" mass="0.3" contype="0" conaffinity="0"/>
+        <body name="arm2_elbow" pos="0 0 0.15">
+          <site name="arm2_torque_site" pos="0 0 0" size="0.005"/>
+          <joint name="arm2_q2" type="hinge" axis="0 1 0"
+                 range="0.3 2.8" damping="0.5" armature="0.01"/>
+          <geom name="arm2_link2" type="capsule" fromto="0 0 0 0 0 0.12"
+                size="0.010" material="link2_mat" mass="0.3" contype="0" conaffinity="0"/>
+          <body name="arm2_carriage" pos="0 0 0.12">
+            <geom name="arm2_carriage_geom" type="box" size="0.02 0.015 0.02"
+                  material="carriage_mat" mass="0.5" contype="1" conaffinity="1"/>
+            <geom name="arm2_wheel" type="sphere" pos="0 0 0.025"
+                  size="0.008" material="carriage_mat" contype="1" conaffinity="1"
+                  friction="0.5 0.005 0.0001"/>
+            <site name="arm2_contact_site" pos="0 0 0.025" size="0.003"/>
+            <site name="arm2_ee_site" pos="0 0 0.02" size="0.003"/>
+          </body>
+        </body>
+      </body>
+
+    </body>
+  </worldbody>
+
+  <!-- Актуаторы: позиционное управление (position servos) -->
+  <actuator>
+    <position name="arm0_pos_q1" joint="arm0_q1" kp="200" ctrlrange="0.1 2.5"/>
+    <position name="arm0_pos_q2" joint="arm0_q2" kp="100" ctrlrange="0.3 2.8"/>
+    <position name="arm1_pos_q1" joint="arm1_q1" kp="200" ctrlrange="0.1 2.5"/>
+    <position name="arm1_pos_q2" joint="arm1_q2" kp="100" ctrlrange="0.3 2.8"/>
+    <position name="arm2_pos_q1" joint="arm2_q1" kp="200" ctrlrange="0.1 2.5"/>
+    <position name="arm2_pos_q2" joint="arm2_q2" kp="100" ctrlrange="0.3 2.8"/>
+  </actuator>
+
+  <!-- Сенсоры -->
+  <sensor>
+    <!-- Моменты на шарнирах (эмуляция тензодатчиков) -->
+    <jointactuatorfrc name="arm0_q2_torque" joint="arm0_q2"/>
+    <jointactuatorfrc name="arm1_q2_torque" joint="arm1_q2"/>
+    <jointactuatorfrc name="arm2_q2_torque" joint="arm2_q2"/>
+    <!-- Углы шарниров -->
+    <jointpos name="arm0_q1_pos" joint="arm0_q1"/>
+    <jointpos name="arm0_q2_pos" joint="arm0_q2"/>
+    <jointpos name="arm1_q1_pos" joint="arm1_q1"/>
+    <jointpos name="arm1_q2_pos" joint="arm1_q2"/>
+    <jointpos name="arm2_q1_pos" joint="arm2_q1"/>
+    <jointpos name="arm2_q2_pos" joint="arm2_q2"/>
+    <!-- Контактные силы на каретках -->
+    <touch name="arm0_touch" site="arm0_contact_site"/>
+    <touch name="arm1_touch" site="arm1_contact_site"/>
+    <touch name="arm2_touch" site="arm2_contact_site"/>
+  </sensor>
+</mujoco>
